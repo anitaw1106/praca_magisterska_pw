@@ -13,10 +13,10 @@ import warnings
 import numpy as np
 import pandas as pd
 
-import prognozy_v3 as pv        # zmien na prognozy_v4, aby uzyc danych bez odcinkow o stalym odczycie
+import prognozy_v3 as pv      
 
 H, HIST = pv.HORIZON, pv.HISTORY
-QL = [0.1, 0.5, 0.9]            # kwantyle prognozy probabilistycznej (przedzial 80%)
+QL = [0.1, 0.5, 0.9]         
 OUT = pv.OUT_DIR
 QFILE = OUT / "pred_test_kwantyle.pkl"
 
@@ -52,7 +52,6 @@ USE_4BIT = "--4bit" in sys.argv
 JEZYK = "pl" if "--pl" in sys.argv else "en"      # jezyk promptu
 
 
-# ================================================================== wspolne
 def uzupelnij(v):
     s = pd.Series(np.asarray(v, float)).interpolate(limit_direction="both")
     return s.fillna(0.0).to_numpy()
@@ -122,7 +121,7 @@ def juz_policzone(nazwa, R):
     return (not FORCE) and R and nazwa in R.get("P", {})
 
 
-# ================================================================== TSFM
+# model TSFM
 def tsfm_bolt(cfg, ctx):
     import torch
     from chronos import BaseChronosPipeline
@@ -217,7 +216,7 @@ def etap_tsfm(wybrane):
         gc.collect()
 
 
-# ================================================================== LLM (metoda LLMTime)
+#  LLM (metoda LLMTime)
 def kodowanie(h, q=LLM_SCALE_Q, fac=LLM_FAC):
     """Zuzycie -> kody calkowite 0-99; skala = kwantyl q historii (min. 0,05 kW)."""
     s = max(float(np.quantile(h, q)), 0.05)
@@ -237,7 +236,6 @@ def dekoduj(tekst, s, fac=LLM_FAC, n=H):
 
 
 def uzupelnij_brak(pred, hist_row):
-    """Godziny nie odczytane z odpowiedzi modelu -> zuzycie z ostatniej doby historii (jak Naiwna_24h)."""
     out = np.array(pred, float)
     brak = np.isnan(out)
     out[brak] = np.asarray(hist_row)[-24:][np.arange(H) % 24][brak]
@@ -245,7 +243,6 @@ def uzupelnij_brak(pred, hist_row):
 
 
 def dozwolone_tokeny(tok, n_vocab):
-    """Maska tokenow, ktore skladaja sie wylacznie z cyfr, przecinka i spacji (wymusza format liczbowy)."""
     ok = np.zeros(n_vocab, bool)
     for i in range(min(len(tok), n_vocab)):
         t = tok.convert_ids_to_tokens(i)
@@ -314,7 +311,6 @@ def llm_jeden(nazwa, cfg, ctx):
         for seq in nowe:
             probki.append(dekoduj(tok.decode(seq, skip_special_tokens=True), s))
         probki = np.vstack(probki)
-        # medianowa probka po godzinach (ignoruje braki), potem uzupelnienie ewentualnych brakow
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
             med = np.nanmedian(probki, axis=0)
